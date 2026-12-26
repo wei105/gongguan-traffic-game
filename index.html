@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>公館新路口交通警察指揮 3D (V3)</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- HUD Layer -->
+    <div id="hud" class="hidden">
+      <!-- Top Timer & Paralysis Warning Bar -->
+      <div id="top-bar">
+        <div id="stats-row">
+          <span id="shift-badge">上班時段</span>
+          <span id="timer-text">02:00</span>
+          <span id="score-text">疏導: 0</span>
+        </div>
+        <div id="stuck-wrap" class="stuck-neutral">
+          <span id="stuck-text">卡死車輛：0 / 7</span>
+          <div id="stuck-track">
+            <div id="stuck-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top-Right 2D Positioning Minimap -->
+      <div id="minimap-wrap">
+        <canvas id="minimap-canvas" width="240" height="240"></canvas>
+      </div>
+
+      <!-- Center Crosshair & Target Prompt -->
+      <div id="crosshair-wrap">
+        <div id="crosshair"></div>
+        <div id="target-label"></div>
+      </div>
+
+      <!-- Bottom-Left Virtual Joystick -->
+      <div id="joystick-zone">
+        <div id="joystick-base">
+          <div id="joystick-knob"></div>
+        </div>
+      </div>
+
+      <!-- Bottom-Right Action Buttons -->
+      <div id="action-zone">
+        <button id="btn-align" class="ctrl-btn align-btn" type="button" aria-label="對齊方向">
+          <span class="btn-main">對齊方向</span>
+          <span class="btn-sub">[F]</span>
+        </button>
+        <div class="cmd-row">
+          <button id="btn-stop" class="ctrl-btn stop-btn" type="button" aria-label="攔停 STOP">
+            <span class="btn-main">攔停 STOP</span>
+            <span class="btn-sub">[左鍵 / Q]</span>
+          </button>
+          <button id="btn-go" class="ctrl-btn go-btn" type="button" aria-label="放行 GO">
+            <span class="btn-main">放行 GO</span>
+            <span class="btn-sub">[右鍵 / E]</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Start Screen (Select 3 Shifts) -->
+    <div id="start-screen" class="overlay-screen">
+      <div class="panel">
+        <h1>公館新路口交通警察指揮</h1>
+        <p class="subtitle">拆除圓環正交多岔路口 ‧ 精緻台灣街景 V3</p>
+        <div class="rules-brief">
+          <div>‧ 準心對準<b>單一車輛／行人</b>或<b>車道停等區</b>下達【攔停／放行】（權限高於紅綠燈 8 秒）</div>
+          <div>‧ 福和橋下橋機車須兩段式左轉；注意三寶闖紅燈、亂切與超速造成嚴重車禍路障！</div>
+          <div>‧ 撐過 <b>120 秒</b>即過關；若場上同時有 <b>7 輛</b>以上車輛動彈不得則癱瘓失敗。</div>
+        </div>
+        <div class="shift-list">
+          <button class="shift-btn morning" data-shift="morning" type="button">
+            <span class="shift-title">1. 上班時段（普通）</span>
+            <span class="shift-desc">早晨陽光 ‧ 通勤車潮、高頻率專用道公車、穩定機車行人</span>
+          </button>
+          <button class="shift-btn lunch" data-shift="lunch" type="button">
+            <span class="shift-title">2. 午餐外送時段（困難）</span>
+            <span class="shift-desc">正午強光 ‧ 爆量外送機車鑽車縫、單車與午休行人潮</span>
+          </button>
+          <button class="shift-btn evening" data-shift="evening" type="button">
+            <span class="shift-title">3. 下班時段（地獄）</span>
+            <span class="shift-desc">夕陽橘光與車燈 ‧ 全車種最大流量、三寶比例最高、發光指揮棒</span>
+          </button>
+        </div>
+        <p class="controls-hint">手機：左下搖桿移動 ＋ 空白處單指滑動轉視角 ｜ 電腦：WASD 移動 ＋ 滑鼠轉視角 ＋ 左右鍵(Q/E)指揮 ＋ F 對齊</p>
+      </div>
+    </div>
+
+    <!-- Result Screen (Win / Game Over) -->
+    <div id="result-screen" class="overlay-screen hidden">
+      <div class="panel">
+        <h2 id="result-title">勤務結束</h2>
+        <p id="result-reason" class="subtitle"></p>
+        <div class="result-stats">
+          <div class="stat-box">
+            <span class="stat-name">撐過時間</span>
+            <span id="res-time" class="stat-val">00:00</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-name">疏導車數</span>
+            <span id="res-cleared" class="stat-val">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-name">嚴重車禍</span>
+            <span id="res-crashes" class="stat-val">0</span>
+          </div>
+        </div>
+        <div class="result-actions">
+          <button id="btn-retry" class="primary-btn" type="button">再挑戰本時段</button>
+          <button id="btn-menu" class="secondary-btn" type="button">重選時段</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
