@@ -8,9 +8,9 @@ import { createControlsSystem } from './systems/controls.js';
 import { createMinimap } from './ui/minimap.js';
 import { createSpeechBubbleSystem } from './ui/speechBubble.js';
 
-const SHIFT_DURATION = 120.0;       // 120 seconds per shift
 const MAX_STUCK_VEHICLES = 7;       // Gridlock Game Over threshold: >= 7 stuck vehicles
 const STUCK_CONFIRM_DURATION = 1.5; // Must persist >= 1.5s to confirm Game Over
+const BEST_TIME_STORAGE_KEY = 'gongguan_traffic_best_survival_v1';
 
 // DOM Elements
 const canvas = document.getElementById('game-canvas');
@@ -21,10 +21,12 @@ const resultScreen = document.getElementById('result-screen');
 const topBar = document.getElementById('top-bar');
 const shiftBadge = document.getElementById('shift-badge');
 const timerText = document.getElementById('timer-text');
+const bestText = document.getElementById('best-text');
 const scoreText = document.getElementById('score-text');
 const stuckWrap = document.getElementById('stuck-wrap');
 const stuckText = document.getElementById('stuck-text');
 const stuckFill = document.getElementById('stuck-fill');
+const menuBestTime = document.getElementById('menu-best-time');
 
 const crosshairEl = document.getElementById('crosshair');
 const targetLabelEl = document.getElementById('target-label');
@@ -37,8 +39,10 @@ const btnGo = document.getElementById('btn-go');
 const btnAlign = document.getElementById('btn-align');
 
 const resultTitle = document.getElementById('result-title');
+const newRecordBadge = document.getElementById('new-record-badge');
 const resultReason = document.getElementById('result-reason');
 const resTime = document.getElementById('res-time');
+const resBest = document.getElementById('res-best');
 const resCleared = document.getElementById('res-cleared');
 const resCrashes = document.getElementById('res-crashes');
 const btnRetry = document.getElementById('btn-retry');
@@ -104,12 +108,38 @@ const minimap = createMinimap(minimapCanvas);
 // Auto-probe public/audio/ for custom horn audio files silently
 audio.probePublicCustomHorns();
 
-// 3. Game State & Crosshair Raycast Targeting
+// 3. Game State, Best Survival Records & Crosshair Raycast Targeting
 let gameState = 'MENU'; // 'MENU' | 'PLAYING' | 'RESULT'
 let activeShiftId = 'morning';
-let timeRemaining = SHIFT_DURATION;
+let survivalTime = 0;
 let stuckOverLimitTimer = 0;
 let elapsedTotal = 0;
+
+function loadBestRecords() {
+  const fallback = { overall: 0, morning: 0, lunch: 0, evening: 0 };
+  try {
+    const raw = localStorage.getItem(BEST_TIME_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return {
+      overall: Number(parsed.overall) || 0,
+      morning: Number(parsed.morning) || 0,
+      lunch: Number(parsed.lunch) || 0,
+      evening: Number(parsed.evening) || 0
+    };
+  } catch (_e) {
+    return fallback;
+  }
+}
+
+function saveBestRecords(records) {
+  try {
+    localStorage.setItem(BEST_TIME_STORAGE_KEY, JSON.stringify(records));
+  } catch (_e) {}
+}
+
+const bestRecords = loadBestRecords();
+let runStartBest = 0;
 
 const raycaster = new THREE.Raycaster();
 raycaster.far = 52;
@@ -183,13 +213,26 @@ const controls = createControlsSystem({
   onFirstGesture: () => audio.unlock()
 });
 
-// 4. Format MM:SS helper
+// 4. Format MM:SS helper (count-up survival time)
 function formatTime(sec) {
-  const s = Math.max(0, Math.ceil(sec));
+  const s = Math.max(0, Math.floor(sec));
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
+
+function refreshMenuBestDisplay() {
+  if (menuBestTime) {
+    menuBestTime.textContent = formatTime(bestRecords.overall);
+  }
+  document.querySelectorAll('[data-best-shift]').forEach((el) => {
+    const shift = el.getAttribute('data-best-shift');
+    const sec = bestRecords[shift] || 0;
+    el.textContent = `最高 ${formatTime(sec)}`;
+  });
+}
+
+refreshMenuBestDisplay();
 
 function onVehicleCleared(newCount) {
   if (gameState !== 'PLAYING') return;
@@ -231,12 +274,17 @@ function startShift(shiftId) {
   controls.setEnabled(true);
   trafficAI.resetForShift(shiftId, onVehicleCleared);
 
-  timeRemaining = SHIFT_DURATION;
+  survivalTime = 0;
   stuckOverLimitTimer = 0;
   currentTarget = null;
+  runStartBest = bestRecords.overall;
 
   shiftBadge.textContent = cfg.name;
-  timerText.textContent = formatTime(timeRemaining);
+  timerText.textContent = formatTime(0);
+  if (bestText) {
+    bestText.textContent = `最高 ${formatTime(bestRecords.overall)}`;
+    bestText.classList.remove('new-record');
+  }
   scoreText.textContent = '疏導: 0';
   updateStuckHud(0);
 
@@ -248,18 +296,33 @@ function startShift(shiftId) {
   updateViewportSize();
 }
 
-function finishShift(isVictory, reasonText) {
+function finishShift(reasonText) {
   gameState = 'RESULT';
   controls.setEnabled(false);
   hud.classList.add('hidden');
   resultScreen.classList.remove('hidden');
 
-  const survived = isVictory ? SHIFT_DURATION : SHIFT_DURATION - timeRemaining;
-  resultTitle.textContent = isVictory ? '勤務過關！路口維持暢通' : '路口癱瘓';
-  resultTitle.style.color = isVictory ? '#4ade80' : '#f87171';
+  const survived = survivalTime;
+  const isNewRecord = survived > runStartBest && survived >= 1;
+
+  if (survived > (bestRecords[activeShiftId] || 0)) {
+    bestRecords[activeShiftId] = survived;
+  }
+  if (survived > bestRecords.overall) {
+    bestRecords.overall = survived;
+  }
+  saveBestRecords(bestRecords);
+  refreshMenuBestDisplay();
+
+  resultTitle.textContent = '路口癱瘓';
+  resultTitle.style.color = '#f87171';
+  if (newRecordBadge) {
+    newRecordBadge.classList.toggle('hidden', !isNewRecord);
+  }
   resultReason.textContent = reasonText;
 
   resTime.textContent = formatTime(survived);
+  if (resBest) resBest.textContent = formatTime(bestRecords.overall);
   resCleared.textContent = String(trafficAI.getClearedCount());
   resCrashes.textContent = String(crashSystem.getSevereCrashCount());
 }
@@ -279,6 +342,7 @@ btnRetry.addEventListener('click', () => {
 btnMenu.addEventListener('click', () => {
   gameState = 'MENU';
   controls.setEnabled(false);
+  refreshMenuBestDisplay();
   resultScreen.classList.add('hidden');
   hud.classList.add('hidden');
   startScreen.classList.remove('hidden');
@@ -336,9 +400,17 @@ function animate(now) {
       elapsed: elapsedTotal
     });
 
-    // 5. Shift Countdown & Stuck Vehicles Gridlock Detection (>= 7 vehicles for 1.5s)
-    timeRemaining -= dt;
-    timerText.textContent = formatTime(timeRemaining);
+    // 5. Endless Survival Timer & Stuck Vehicles Gridlock Detection (>= 7 vehicles for 1.5s)
+    survivalTime += dt;
+    timerText.textContent = formatTime(survivalTime);
+
+    if (bestText) {
+      const liveBest = Math.max(bestRecords.overall, survivalTime);
+      bestText.textContent = `最高 ${formatTime(liveBest)}`;
+      if (survivalTime > runStartBest && survivalTime >= 1) {
+        bestText.classList.add('new-record');
+      }
+    }
 
     const stuckCount = aiStats.stuckVehicleCount;
     updateStuckHud(stuckCount);
@@ -351,13 +423,7 @@ function animate(now) {
 
     if (stuckOverLimitTimer >= STUCK_CONFIRM_DURATION) {
       finishShift(
-        false,
         `場上同時有 ${stuckCount} 輛車因事故殘骸或堵塞動彈不得，公館路口徹底癱瘓！`
-      );
-    } else if (timeRemaining <= 0) {
-      finishShift(
-        true,
-        `成功撐完 ${SHIFT_CONFIGS[activeShiftId].name} 120 秒尖峰車潮，公館新路口維持順暢通行！`
       );
     }
   } else {
