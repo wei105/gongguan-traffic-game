@@ -16,6 +16,7 @@ const BEST_TIME_STORAGE_KEY = 'gongguan_traffic_best_survival_v1';
 const canvas = document.getElementById('game-canvas');
 const hud = document.getElementById('hud');
 const startScreen = document.getElementById('start-screen');
+const exitConfirmModal = document.getElementById('exit-confirm-modal');
 const resultScreen = document.getElementById('result-screen');
 
 const topBar = document.getElementById('top-bar');
@@ -27,6 +28,9 @@ const stuckWrap = document.getElementById('stuck-wrap');
 const stuckText = document.getElementById('stuck-text');
 const stuckFill = document.getElementById('stuck-fill');
 const menuBestTime = document.getElementById('menu-best-time');
+const btnExit = document.getElementById('btn-exit');
+const btnCancelExit = document.getElementById('btn-cancel-exit');
+const btnConfirmExit = document.getElementById('btn-confirm-exit');
 
 const crosshairEl = document.getElementById('crosshair');
 const targetLabelEl = document.getElementById('target-label');
@@ -94,6 +98,41 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', updateViewportSize);
 }
 
+// Global iPadOS / iOS Safari Anti-Zoom Protection
+// Blocks Safari proprietary gesture pinch-zoom and rapid double-tap-to-zoom on buttons/HUD
+['gesturestart', 'gesturechange', 'gestureend'].forEach((evtName) => {
+  document.addEventListener(
+    evtName,
+    (e) => {
+      e.preventDefault();
+    },
+    { passive: false }
+  );
+});
+
+document.addEventListener(
+  'dblclick',
+  (e) => {
+    e.preventDefault();
+  },
+  { passive: false }
+);
+
+let lastTouchEndAt = 0;
+document.addEventListener(
+  'touchend',
+  (e) => {
+    const now = performance.now();
+    const isRapidDoubleTap = now - lastTouchEndAt <= 350;
+    lastTouchEndAt = now;
+    // Block rapid double-tap zoom everywhere (in-game HUD buttons fire via pointerdown so click isn't needed)
+    if (isRapidDoubleTap && !e.target.closest('#start-screen button, #exit-confirm-modal button, #result-screen button')) {
+      e.preventDefault();
+    }
+  },
+  { passive: false }
+);
+
 // 2. Build Core Game Subsystems
 const mapSystem = createGongguanMap(scene, renderer);
 const baton = createFirstPersonBaton(camera);
@@ -109,20 +148,21 @@ const minimap = createMinimap(minimapCanvas);
 audio.probePublicCustomHorns();
 
 // 3. Game State, Best Survival Records & Crosshair Raycast Targeting
-let gameState = 'MENU'; // 'MENU' | 'PLAYING' | 'RESULT'
+let gameState = 'MENU'; // 'MENU' | 'PLAYING' | 'PAUSED' | 'RESULT'
 let activeShiftId = 'morning';
 let survivalTime = 0;
 let stuckOverLimitTimer = 0;
 let elapsedTotal = 0;
 
 function loadBestRecords() {
-  const fallback = { overall: 0, morning: 0, lunch: 0, evening: 0 };
+  const fallback = { overall: 0, safe: 0, morning: 0, lunch: 0, evening: 0 };
   try {
     const raw = localStorage.getItem(BEST_TIME_STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     return {
       overall: Number(parsed.overall) || 0,
+      safe: Number(parsed.safe) || 0,
       morning: Number(parsed.morning) || 0,
       lunch: Number(parsed.lunch) || 0,
       evening: Number(parsed.evening) || 0
@@ -289,11 +329,46 @@ function startShift(shiftId) {
   updateStuckHud(0);
 
   startScreen.classList.add('hidden');
+  exitConfirmModal.classList.add('hidden');
   resultScreen.classList.add('hidden');
   hud.classList.remove('hidden');
 
   gameState = 'PLAYING';
   updateViewportSize();
+}
+
+function openExitConfirm() {
+  if (gameState !== 'PLAYING') return;
+  gameState = 'PAUSED';
+  controls.setEnabled(false);
+  exitConfirmModal.classList.remove('hidden');
+}
+
+function cancelExitConfirm() {
+  if (gameState !== 'PAUSED') return;
+  exitConfirmModal.classList.add('hidden');
+  controls.setEnabled(true);
+  gameState = 'PLAYING';
+}
+
+function confirmExitToMenu() {
+  if (survivalTime >= 1) {
+    if (survivalTime > (bestRecords[activeShiftId] || 0)) {
+      bestRecords[activeShiftId] = survivalTime;
+    }
+    if (survivalTime > bestRecords.overall) {
+      bestRecords.overall = survivalTime;
+    }
+    saveBestRecords(bestRecords);
+  }
+  exitConfirmModal.classList.add('hidden');
+  resultScreen.classList.add('hidden');
+  hud.classList.add('hidden');
+  controls.setEnabled(false);
+  baton.pivot.visible = false;
+  refreshMenuBestDisplay();
+  startScreen.classList.remove('hidden');
+  gameState = 'MENU';
 }
 
 function finishShift(reasonText) {
@@ -340,13 +415,36 @@ btnRetry.addEventListener('click', () => {
 });
 
 btnMenu.addEventListener('click', () => {
-  gameState = 'MENU';
-  controls.setEnabled(false);
-  refreshMenuBestDisplay();
-  resultScreen.classList.add('hidden');
-  hud.classList.add('hidden');
-  startScreen.classList.remove('hidden');
+  confirmExitToMenu();
 });
+
+// Top-right Exit Button (fires on pointerdown + blocks iPad touchend double-tap zoom)
+if (btnExit) {
+  btnExit.addEventListener(
+    'touchend',
+    (e) => {
+      e.preventDefault();
+    },
+    { passive: false }
+  );
+  btnExit.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openExitConfirm();
+  });
+}
+
+if (btnCancelExit) {
+  btnCancelExit.addEventListener('click', () => {
+    cancelExitConfirm();
+  });
+}
+
+if (btnConfirmExit) {
+  btnConfirmExit.addEventListener('click', () => {
+    confirmExitToMenu();
+  });
+}
 
 // Seed calm background preview scene on initial menu load
 trafficAI.resetForShift('morning', null);
@@ -426,6 +524,8 @@ function animate(now) {
         `場上同時有 ${stuckCount} 輛車因事故殘骸或堵塞動彈不得，公館路口徹底癱瘓！`
       );
     }
+  } else if (gameState === 'PAUSED') {
+    // Keep current 3D frame frozen cleanly behind the Exit Confirmation modal
   } else {
     // Scenic aerial camera orbit while in Menu / Result overlay
     const orbitAng = elapsedTotal * 0.14;

@@ -167,8 +167,22 @@ export function createControlsSystem({
   joystickZone.addEventListener('pointerup', endJoy);
   joystickZone.addEventListener('pointercancel', endJoy);
 
+  // Prevent iPadOS Safari double-tap-to-zoom on joystick & action buttons via passive:false touchend
+  const preventTouchZoom = (el) => {
+    el.addEventListener(
+      'touchend',
+      (e) => {
+        e.preventDefault();
+      },
+      { passive: false }
+    );
+  };
+  preventTouchZoom(joystickZone);
+  preventTouchZoom(canvas);
+
   // --- 2. Action Buttons ---
   const bindActionBtn = (btn, handler) => {
+    preventTouchZoom(btn);
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -185,12 +199,15 @@ export function createControlsSystem({
   // --- 3. Screen Blank Area Camera Look ---
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  canvas.addEventListener('dblclick', () => {
+  // Desktop-only double-click Pointer Lock (skip on touch/iPad devices to avoid zoom conflicts)
+  canvas.addEventListener('dblclick', (e) => {
+    e.preventDefault();
     if (!enabled) return;
-    if (canvas.requestPointerLock && document.pointerLockElement !== canvas) {
+    const isFineMouse = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+    if (isFineMouse && canvas.requestPointerLock && document.pointerLockElement !== canvas) {
       try {
         canvas.requestPointerLock();
-      } catch (_e) {}
+      } catch (_err) {}
     }
   });
 

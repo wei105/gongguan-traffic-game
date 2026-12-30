@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>公館新路口交通警察指揮 3D (V3)</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
@@ -28,7 +28,8 @@
         </div>
       </div>
 
-      <!-- Top-Right 2D Positioning Minimap -->
+      <!-- Top-Right Exit Button & 2D Positioning Minimap -->
+      <button id="btn-exit" class="exit-btn" type="button" aria-label="離開本局">✕ 離開</button>
       <div id="minimap-wrap">
         <canvas id="minimap-canvas" width="240" height="240"></canvas>
       </div>
@@ -80,23 +81,30 @@
           <span id="menu-best-time" class="best-record-val">00:00</span>
         </div>
         <div class="shift-list">
+          <button class="shift-btn safe" data-shift="safe" type="button">
+            <div class="shift-head">
+              <span class="shift-title">1. 安全模式</span>
+              <span class="shift-best" data-best-shift="safe">最高 00:00</span>
+            </div>
+            <span class="shift-desc">大家都是守法的用路人</span>
+          </button>
           <button class="shift-btn morning" data-shift="morning" type="button">
             <div class="shift-head">
-              <span class="shift-title">1. 上班時段（普通）</span>
+              <span class="shift-title">2. 上班時段（普通）</span>
               <span class="shift-best" data-best-shift="morning">最高 00:00</span>
             </div>
             <span class="shift-desc">早晨陽光 ‧ 通勤車潮、高頻率專用道公車、穩定機車行人</span>
           </button>
           <button class="shift-btn lunch" data-shift="lunch" type="button">
             <div class="shift-head">
-              <span class="shift-title">2. 午餐外送時段（困難）</span>
+              <span class="shift-title">3. 午餐外送時段（困難）</span>
               <span class="shift-best" data-best-shift="lunch">最高 00:00</span>
             </div>
             <span class="shift-desc">正午強光 ‧ 爆量外送機車鑽車縫、單車與午休行人潮</span>
           </button>
           <button class="shift-btn evening" data-shift="evening" type="button">
             <div class="shift-head">
-              <span class="shift-title">3. 下班時段（地獄）</span>
+              <span class="shift-title">4. 下班時段（地獄）</span>
               <span class="shift-best" data-best-shift="evening">最高 00:00</span>
             </div>
             <span class="shift-desc">夕陽橘光與車燈 ‧ 全車種最大流量、三寶比例最高、發光指揮棒</span>
@@ -106,7 +114,19 @@
       </div>
     </div>
 
-    <!-- Result Screen (Win / Game Over) -->
+    <!-- Exit Confirmation Modal -->
+    <div id="exit-confirm-modal" class="overlay-screen hidden">
+      <div class="panel confirm-panel">
+        <h2>確定要離開本局？</h2>
+        <p class="subtitle">確定要結束目前執勤並返回起始畫面嗎？</p>
+        <div class="result-actions">
+          <button id="btn-cancel-exit" class="secondary-btn" type="button">取消（繼續執勤）</button>
+          <button id="btn-confirm-exit" class="danger-btn" type="button">確定離開</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result Screen (Game Over) -->
     <div id="result-screen" class="overlay-screen hidden">
       <div class="panel">
         <h2 id="result-title">路口癱瘓</h2>

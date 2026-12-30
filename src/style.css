@@ -5,6 +5,12 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html, body {
@@ -13,6 +19,7 @@ html, body {
   width: 100dvw;
   height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   touch-action: none;
   background: #1a2430;
   font-family: system-ui, -apple-system, "Microsoft JhengHei", "PingFang TC", sans-serif;
@@ -174,10 +181,38 @@ html, body {
   to { box-shadow: 0 0 14px rgba(239, 68, 68, 0.75); }
 }
 
-/* Top-Right Minimap */
-#minimap-wrap {
+/* Top-Right Exit Button & Minimap */
+.exit-btn {
   position: absolute;
   top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 15;
+  pointer-events: auto;
+  touch-action: none;
+  background: rgba(15, 23, 42, 0.86);
+  color: #f8fafc;
+  border: 1.5px solid rgba(248, 113, 113, 0.72);
+  border-radius: 7px;
+  padding: 5px 11px;
+  font-size: clamp(12px, 3vw, 13px);
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.38);
+  transition: transform 0.06s ease, background-color 0.12s ease;
+}
+
+.exit-btn:hover, .exit-btn:active {
+  background: rgba(220, 38, 38, 0.9);
+  border-color: #fecaca;
+}
+
+.exit-btn:active {
+  transform: scale(0.95);
+}
+
+#minimap-wrap {
+  position: absolute;
+  top: calc(max(8px, env(safe-area-inset-top)) + 36px);
   right: max(8px, env(safe-area-inset-right));
   width: clamp(100px, 26vw, 195px);
   aspect-ratio: 1 / 1;
@@ -484,6 +519,10 @@ html, body {
   border-color: #f8fafc;
 }
 
+.shift-btn.safe {
+  background: linear-gradient(135deg, #047857, #10b981);
+}
+
 .shift-btn.morning {
   background: linear-gradient(135deg, #0369a1, #0284c7);
 }
@@ -569,7 +608,11 @@ html, body {
   gap: 10px;
 }
 
-.primary-btn, .secondary-btn {
+.confirm-panel {
+  width: min(100%, 380px);
+}
+
+.primary-btn, .secondary-btn, .danger-btn {
   flex: 1;
   padding: 11px 12px;
   border-radius: 8px;
@@ -586,4 +629,8 @@ html, body {
 
 .secondary-btn {
   background: #475569;
+}
+
+.danger-btn {
+  background: #dc2626;
 }

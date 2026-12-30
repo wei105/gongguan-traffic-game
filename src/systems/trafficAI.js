@@ -17,8 +17,23 @@ import {
  * Centralized Difficulty & Sambo Frequency Configuration (V2 Rebalanced)
  */
 export const DIFFICULTY_CONFIG = {
+  safe: {
+    name: '安全模式',
+    isSafeMode: true,
+    spawnInterval: 1.02,
+    pedSpawnInterval: 2.5,
+    maxVehicles: 30,
+    maxPeds: 14,
+    samboChance: 0,               // 0% Sambo — never runs red lights or self-crashes
+    redLightRunChance: 0,         // 0% red-light running
+    impatienceRate: 0.35,         // Calm patient drivers
+    redLightGlobalCooldown: 99999,
+    policeStopDefyChance: 0,      // 100% obey police STOP
+    weights: { car: 0.44, bus: 0.14, scooter: 0.28, delivery: 0.08, bike: 0.06 }
+  },
   morning: {
     name: '上班時段',
+    isSafeMode: false,
     spawnInterval: 0.94,
     pedSpawnInterval: 2.3,
     maxVehicles: 34,
@@ -643,6 +658,7 @@ export function createTrafficAISystem(scene, mapSystem, crashSystem, audio) {
       samboTriggered: false,
       samboSpeeding: false,
       forcedByPoliceGo: false,
+      policeGoRecently: 0,
       erraticSwitched: false,
       waitingStage2: false,
       clearedCounted: false,
@@ -885,6 +901,7 @@ export function createTrafficAISystem(scene, mapSystem, crashSystem, audio) {
         v.policeCmdTimer -= dt;
         if (v.policeCmdTimer <= 0) v.policeCmd = null;
       }
+      if (v.policeGoRecently > 0) v.policeGoRecently = Math.max(0, v.policeGoRecently - dt);
       if (v.emergencyBrakeTimer > 0) v.emergencyBrakeTimer -= dt;
       if (v.brakeSoundCooldown > 0) v.brakeSoundCooldown -= dt;
       if (v.hornCooldown > 0) v.hornCooldown -= dt;
@@ -950,6 +967,10 @@ export function createTrafficAISystem(scene, mapSystem, crashSystem, audio) {
       const effectiveCmd = v.policeCmd || zoneCmd;
       const signalState = mapSystem.getSignalState(v.route.phaseGroup);
       v.forcedByPoliceGo = effectiveCmd === 'GO' && signalState !== 'GREEN';
+      if (v.forcedByPoliceGo && v.s > v.route.stopS - 14 && v.s < v.route.clearS) {
+        // Remember police-ordered red-light entry for 7s so even if the light changes mid-box, crashes still trigger!
+        v.policeGoRecently = 7.0;
+      }
 
       const distToStop = v.route.stopS - v.s;
 
@@ -971,6 +992,7 @@ export function createTrafficAISystem(scene, mapSystem, crashSystem, audio) {
 
       // Once per stop-line approach on RED, evaluate whether this vehicle runs the red light (strictly gated by global cooldown!)
       if (
+        !shiftCfg.isSafeMode &&
         shiftElapsed > 5.0 &&
         distToStop >= 0.2 &&
         distToStop < 14.0 &&
@@ -1085,10 +1107,13 @@ export function createTrafficAISystem(scene, mapSystem, crashSystem, audio) {
           }
         } else if (!v.samboSpeeding && !v.forcedByPoliceGo && (v.route.isDirectLeft || v.s > v.route.stopS)) {
           const yields = v.route.isDirectLeft ? !other.route.isDirectLeft || v.id > other.id : v.id > other.id;
-          if (yields && v.impatience < 88 && other.speed > 1.5 && fwd < 11.5 && lat < (v.dims.w + other.dims.w) * 0.5 + 1.8) {
-            const crossGap = fwd - (v.dims.length + other.dims.length) * 0.5 - 1.2;
+          const safeFwd = shiftCfg.isSafeMode ? 16.5 : 11.5;
+          const safeLatPad = shiftCfg.isSafeMode ? 3.4 : 1.8;
+          const canYield = shiftCfg.isSafeMode ? yields : yields && v.impatience < 88;
+          if (canYield && other.speed > 0.6 && fwd < safeFwd && lat < (v.dims.w + other.dims.w) * 0.5 + safeLatPad) {
+            const crossGap = fwd - (v.dims.length + other.dims.length) * 0.5 - (shiftCfg.isSafeMode ? 2.2 : 1.2);
             if (crossGap < obstacleGap) {
-              obstacleGap = Math.max(0.5, crossGap);
+              obstacleGap = Math.max(0.4, crossGap);
               closestBlocker = other;
             }
           }
@@ -1099,8 +1124,8 @@ export function createTrafficAISystem(scene, mapSystem, crashSystem, audio) {
         closestBlocker && obstacleGap < 9.5 && (closestBlocker.isWreck || closestBlocker.isStuck)
       );
 
-      // Delivery Scooter Lane-Filtering / Weaving (外送機車愛鑽車縫 & 按喇叭)
-      if (v.type === 'delivery' && blockedByVehicle && obstacleGap < 4.5 && v.impatience > 18) {
+      // Delivery Scooter Lane-Filtering / Weaving (disabled in Safe Mode to prevent side-swipes)
+      if (!shiftCfg.isSafeMode && v.type === 'delivery' && blockedByVehicle && obstacleGap < 4.5 && v.impatience > 18) {
         if (Math.abs(v.targetLatOffset) < 0.3) {
           v.targetLatOffset = (v.id % 2 === 0 ? 1 : -1) * 1.25;
         }
@@ -1219,8 +1244,8 @@ export function createTrafficAISystem(scene, mapSystem, crashSystem, audio) {
       syncVehicleVisuals(v, dt, elapsed, isNightMode, hoveredEntity === v);
     }
 
-    // 4. Pairwise Collision & Tiered Crash Physics
-    crashSystem.resolveCollisions(vehicles);
+    // 4. Pairwise Collision & Tiered Crash Physics (Safe mode passes isSafeMode = true)
+    crashSystem.resolveCollisions(vehicles, Boolean(shiftCfg.isSafeMode));
 
     return {
       stuckVehicleCount,

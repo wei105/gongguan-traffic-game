@@ -1460,7 +1460,7 @@ export function createGongguanMap(scene, renderer) {
    */
   let currentNightMode = false;
   function applyShiftLighting(shiftId) {
-    if (shiftId === 'morning') {
+    if (shiftId === 'morning' || shiftId === 'safe') {
       currentNightMode = false;
       scene.background = new THREE.Color(0x93d5f6);
       scene.fog = new THREE.FogExp2(0x93d5f6, 0.0085);

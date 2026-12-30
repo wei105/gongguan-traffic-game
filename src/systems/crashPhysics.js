@@ -214,7 +214,7 @@ export function createCrashPhysicsSystem(scene, audio, speechBubbles = null) {
     emitSevereExplosionBurst(contactX, contactZ);
   }
 
-  function resolveCollisions(activeVehicles) {
+  function resolveCollisions(activeVehicles, isSafeMode = false) {
     // 1. Active vs Active collisions
     for (let i = 0; i < activeVehicles.length; i++) {
       const a = activeVehicles[i];
@@ -239,6 +239,20 @@ export function createCrashPhysicsSystem(scene, audio, speechBubbles = null) {
         const hit = checkVehicleOverlap(a, b);
         if (!hit) continue;
 
+        // Safe Mode guarantee: vehicles NEVER self-crash unless at least one was released on RED by police GO!
+        const isPoliceGoConflict =
+          a.forcedByPoliceGo ||
+          b.forcedByPoliceGo ||
+          (a.policeGoRecently || 0) > 0 ||
+          (b.policeGoRecently || 0) > 0;
+
+        if (isSafeMode && !isPoliceGoConflict) {
+          // Gracefully yield the lower-priority vehicle without causing any crash
+          if (a.id > b.id) a.speed = 0;
+          else b.speed = 0;
+          continue;
+        }
+
         const avx = Math.sin(a.heading) * a.speed;
         const avz = Math.cos(a.heading) * a.speed;
         const bvx = Math.sin(b.heading) * b.speed;
@@ -258,8 +272,7 @@ export function createCrashPhysicsSystem(scene, audio, speechBubbles = null) {
         if (a.speed < 0.8 && b.speed < 0.8) continue;
 
         const isSamboFault = a.samboSpeeding || b.samboSpeeding || a.samboTriggered || b.samboTriggered;
-        const isPoliceGoConflict = a.forcedByPoliceGo || b.forcedByPoliceGo;
-        const faultBoost = isSamboFault ? 5.2 : isPoliceGoConflict ? 4.5 : 0;
+        const faultBoost = isSamboFault ? 5.2 : isPoliceGoConflict ? 5.6 : 0;
         const busMomentumBoost = (a.type === 'bus' || b.type === 'bus') && (isSamboFault || isPoliceGoConflict) ? 2.2 : 0.6;
         const effectiveImpact = relSpeed + faultBoost + busMomentumBoost;
 
@@ -308,7 +321,12 @@ export function createCrashPhysicsSystem(scene, audio, speechBubbles = null) {
         const hit = checkVehicleOverlap(a, w);
         if (!hit) continue;
 
-        if ((a.speed >= 9.2 && (a.samboSpeeding || a.forcedByPoliceGo)) || a.samboSpeeding) {
+        if (isSafeMode && !(a.forcedByPoliceGo || (a.policeGoRecently || 0) > 0)) {
+          a.speed = 0;
+          continue;
+        }
+
+        if ((a.speed >= 9.2 && (a.samboSpeeding || a.forcedByPoliceGo || (a.policeGoRecently || 0) > 0)) || a.samboSpeeding) {
           severeCrashCount++;
           audio.playSpatial(a.mesh, 'crash_severe', 0.9, 1.02);
           const avx = Math.sin(a.heading) * a.speed;
